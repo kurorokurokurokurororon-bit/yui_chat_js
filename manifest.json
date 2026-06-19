@@ -1,9 +1,9 @@
 {
   "name": "åãÇ∆Ç®ÇÕÇ»Çµ",
   "short_name": "Yui_Chat",
-  "start_url": "./",
+  "start_url": "./index.html",
   "display": "standalone",
-Å@"orientation": "portrait",
+  "orientation": "portrait",
   "background_color": "#0f172a",
   "theme_color": "#0f172a",
   "icons": [
