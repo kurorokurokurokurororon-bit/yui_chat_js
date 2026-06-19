@@ -1,0 +1,1072 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  
+  <!-- モバイルアプリ用メタタグ -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+
+  <title>ゆいチャット</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Font Awesome for Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    /* iOSセーフエリアと100dvhを組み合わせたスマートフォン最適化 */
+    body {
+      height: 100dvh;
+      background-color: #0f172a; /* Slate 900 */
+      color: #f8fafc; /* Slate 50 */
+      overflow: hidden;
+    }
+    /* スクロールバーの非表示 */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="flex flex-col justify-between p-4 pb-[24px]">
+
+  <!-- アプリ本体コンテナ -->
+  <div id="app" class="flex flex-col h-full w-full max-w-md mx-auto bg-slate-900 rounded-3xl shadow-2xl border border-slate-800 overflow-hidden relative">
+    
+    <!-- 1. パートナー画像表示エリア (上部45%) -->
+    <div class="h-[45%] w-full relative bg-slate-950 flex items-center justify-center overflow-hidden border-b border-slate-800">
+      <!-- 背景ぼかし効果 -->
+      <div id="avatar-bg" class="absolute inset-0 bg-cover bg-center blur-2xl opacity-20 scale-110 transition-all duration-750"></div>
+      
+      <!-- メイン表示画像（2秒クロスフェード用に絶対配置で2枚重ね） -->
+      <div class="absolute inset-0 w-full h-full flex items-center justify-center z-10">
+        <img id="avatar-img" src="" alt="AI Avatar" class="absolute inset-0 h-full w-full object-contain transition-opacity duration-[1000ms] opacity-100" onerror="this.src='https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=500&auto=format&fit=crop&q=60';">
+        <img id="avatar-img-next" src="" alt="AI Avatar Next" class="absolute inset-0 h-full w-full object-contain transition-opacity duration-[1000ms] opacity-0" onerror="this.src='https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=500&auto=format&fit=crop&q=60';">
+      </div>
+      
+      <!-- 設定ボタン (画像の上に絶対配置) -->
+      <button id="btn-settings-open" class="absolute top-4 right-4 z-30 text-white/80 hover:text-white transition-all p-3 rounded-full bg-slate-900/60 hover:bg-slate-900/90 backdrop-blur border border-slate-700/50 shadow-lg">
+        <i class="fa-solid fa-gear text-lg"></i>
+      </button>
+
+      <!-- 現在の感情表示タグ（バッジ） -->
+      <div id="emotion-badge" class="absolute bottom-4 right-4 z-20 bg-slate-900/90 border border-slate-700 px-3 py-1.5 rounded-full text-xs font-semibold text-emerald-400 flex items-center space-x-1 shadow-lg">
+        <i class="fa-solid fa-heart-pulse"></i>
+        <span id="emotion-badge-text">待機中</span>
+      </div>
+    </div>
+
+    <!-- 2. AIの回答表示欄/チャットログエリア (画像の下40%) -->
+    <div id="chat-log" class="h-[40%] overflow-y-auto p-4 space-y-4 no-scrollbar bg-slate-900/50">
+      <!-- 案内メッセージ -->
+      <div id="welcome-message" class="text-center py-8 px-4">
+        <p class="text-slate-400 text-sm leading-relaxed">
+          設定ボタンからAPIキーやキャラクタープロンプト、感情画像を登録し、「会話開始」を押してAIとの対話をはじめましょう。
+        </p>
+      </div>
+    </div>
+
+    <!-- 3. ユーザー入力・送信エリア (下部10%) -->
+    <div id="input-area" class="h-[10%] min-h-[60px] max-h-[85px] px-4 border-t border-slate-800/60 bg-slate-900/90 backdrop-blur-md flex items-center justify-center">
+      <div class="flex items-center space-x-2 w-full">
+        <input type="text" id="chat-input" placeholder="メッセージを入力..." class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent text-slate-100 placeholder-slate-500 disabled:opacity-40 disabled:cursor-not-allowed" disabled>
+        <button id="btn-send" class="bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold p-2.5 rounded-xl transition-all flex items-center justify-center active:scale-95 shadow-md disabled:opacity-40 disabled:cursor-not-allowed" disabled>
+          <i class="fa-solid fa-paper-plane text-sm"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- 4. アクションボタンエリア (最下部5%) -->
+    <div id="action-area" class="h-[5%] min-h-[35px] max-h-[45px] px-4 pb-1.5 bg-slate-900/95 flex items-center justify-center border-t border-slate-900">
+      <!-- 会話開始ボタン (開始前のみ表示) -->
+      <button id="btn-start-chat" class="w-full h-full bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-bold rounded-lg shadow-md transition-all flex items-center justify-center space-x-2 text-xs">
+        <i class="fa-solid fa-play text-[10px]"></i>
+        <span>会話開始</span>
+      </button>
+
+      <!-- 会話終了ボタン (会話中のみ表示、初期は hidden) -->
+      <button id="btn-end-chat" class="hidden w-full h-full bg-slate-800 hover:bg-rose-950/80 hover:text-rose-200 border border-slate-850 hover:border-rose-900/40 text-slate-400 font-semibold rounded-lg text-xs transition-all flex items-center justify-center space-x-1">
+        <i class="fa-solid fa-stop-circle text-[10px]"></i>
+        <span>会話終了 (要約を取得して終了)</span>
+      </button>
+    </div>
+
+    <!-- 設定モーダル (全画面オーバーレイ) -->
+    <div id="settings-modal" class="hidden absolute inset-0 bg-slate-950 z-50 flex flex-col">
+      <header class="flex items-center justify-between px-6 py-4 border-b border-slate-800">
+        <h2 class="text-lg font-bold text-slate-100 flex items-center space-x-2">
+          <i class="fa-solid fa-sliders text-emerald-500"></i>
+          <span>アプリケーション設定</span>
+        </h2>
+        <button id="btn-settings-close-x" class="text-slate-400 hover:text-slate-200 p-2 rounded-full hover:bg-slate-900 transition-all">
+          <i class="fa-solid fa-xmark text-xl"></i>
+        </button>
+      </header>
+      
+      <!-- 設定項目一覧 -->
+      <div class="flex-1 overflow-y-auto p-6 space-y-6 no-scrollbar pb-12">
+        
+        <!-- APIキー -->
+        <div class="space-y-2">
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400">Gemini API キー</label>
+          <input type="password" id="input-api-key" placeholder="AI-..." class="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+        </div>
+
+        <!-- AIモデル名 -->
+        <div class="space-y-2">
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400">使用AIモデル名</label>
+          <input type="text" id="input-model-name" placeholder="gemini-2.5-flash-preview-09-2025" class="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+          <p class="text-[11px] text-slate-500">使用したいAIモデル名（例: gemini-2.5-flash-preview-09-2025、gemini-2.5-flash など）を記述してください。</p>
+        </div>
+
+        <!-- プロンプト & 記憶 -->
+        <div class="space-y-4 border-t border-slate-900 pt-4">
+          <div class="space-y-2">
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400">AIの性格設定プロンプト</label>
+            <textarea id="input-system-prompt" rows="4" class="w-full bg-slate-900 border border-slate-800 rounded-xl p-3 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="回答の文末に、指定した感情タグを必ず1つ含めてください。"></textarea>
+          </div>
+
+          <div class="space-y-2">
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400">長期記憶 (要約された過去情報)</label>
+            <textarea id="input-long-term-memory" rows="3" class="w-full bg-slate-900 border border-slate-800 rounded-xl p-3 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
+          </div>
+
+          <div class="space-y-2">
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400">短期記憶 (直近の会話ログ・要約)</label>
+            <textarea id="input-short-term-memory" rows="3" class="w-full bg-slate-900 border border-slate-800 rounded-xl p-3 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
+          </div>
+          
+          <div class="space-y-2">
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400">会話終了・要約コマンド</label>
+            <input type="text" id="input-summarize-command" value="[SYSTEM_COMMAND: SUMBARIZE]" class="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+          </div>
+        </div>
+
+        <!-- 感情タグおよび画像設定セクション -->
+        <div class="space-y-4 border-t border-slate-900 pt-4">
+          <h3 class="text-sm font-bold text-slate-300">画像・感情タグ設定</h3>
+          
+          <!-- 感情タグ名の設定 -->
+          <div class="space-y-2 bg-slate-900 p-4 rounded-xl border border-slate-800">
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400">使用する感情タグ（カンマ区切りで5つ）</label>
+            <input type="text" id="input-emotion-tags" placeholder="HAPPY, SAD, ANGRY, SURPRISED, RELAXED" class="w-full bg-slate-950 border border-slate-850 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            <p class="text-[11px] text-slate-500">AIがテキストで出力するタグと完全一致させてください。保存するとサムネイル枠に反映されます。</p>
+          </div>
+
+          <p class="text-xs text-slate-400">サムネイル枠をクリックして画像（PNG推奨）を選択してください。（各最大3枚）</p>
+          
+          <!-- 開始時画像 -->
+          <div class="space-y-2 bg-slate-900 p-4 rounded-xl border border-slate-800">
+            <label class="block text-xs font-semibold text-slate-300">起動時/開始時画像 (最大3枚)</label>
+            <div class="grid grid-cols-3 gap-3">
+              <div onclick="triggerImageUpload('start', 0)" class="aspect-square bg-slate-950 border-2 border-dashed border-slate-800 rounded-xl flex flex-col items-center justify-center cursor-pointer hover:border-emerald-500 hover:bg-slate-900/50 transition-all overflow-hidden relative group">
+                <img id="preview-start-0" class="absolute inset-0 w-full h-full object-cover hidden">
+                <div id="icon-start-0" class="text-center p-2">
+                  <i class="fa-solid fa-plus text-slate-600 group-hover:text-emerald-400 text-lg"></i>
+                  <p class="text-[9px] text-slate-500 mt-1">スロット1</p>
+                </div>
+                <button type="button" onclick="clearImage(event, 'start', 0)" class="absolute top-1 right-1 bg-rose-600/90 text-white rounded-full p-1 text-[10px] hidden hover:bg-rose-700 z-20">
+                  <i class="fa-solid fa-trash-can"></i>
+                </button>
+              </div>
+              <div onclick="triggerImageUpload('start', 1)" class="aspect-square bg-slate-950 border-2 border-dashed border-slate-800 rounded-xl flex flex-col items-center justify-center cursor-pointer hover:border-emerald-500 hover:bg-slate-900/50 transition-all overflow-hidden relative group">
+                <img id="preview-start-1" class="absolute inset-0 w-full h-full object-cover hidden">
+                <div id="icon-start-1" class="text-center p-2">
+                  <i class="fa-solid fa-plus text-slate-600 group-hover:text-emerald-400 text-lg"></i>
+                  <p class="text-[9px] text-slate-500 mt-1">スロット2</p>
+                </div>
+                <button type="button" onclick="clearImage(event, 'start', 1)" class="absolute top-1 right-1 bg-rose-600/90 text-white rounded-full p-1 text-[10px] hidden hover:bg-rose-700 z-20">
+                  <i class="fa-solid fa-trash-can"></i>
+                </button>
+              </div>
+              <div onclick="triggerImageUpload('start', 2)" class="aspect-square bg-slate-950 border-2 border-dashed border-slate-800 rounded-xl flex flex-col items-center justify-center cursor-pointer hover:border-emerald-500 hover:bg-slate-900/50 transition-all overflow-hidden relative group">
+                <img id="preview-start-2" class="absolute inset-0 w-full h-full object-cover hidden">
+                <div id="icon-start-2" class="text-center p-2">
+                  <i class="fa-solid fa-plus text-slate-600 group-hover:text-emerald-400 text-lg"></i>
+                  <p class="text-[9px] text-slate-500 mt-1">スロット3</p>
+                </div>
+                <button type="button" onclick="clearImage(event, 'start', 2)" class="absolute top-1 right-1 bg-rose-600/90 text-white rounded-full p-1 text-[10px] hidden hover:bg-rose-700 z-20">
+                  <i class="fa-solid fa-trash-can"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 各感情タグに対応する画像アセット設定 -->
+          <div id="emotion-images-inputs" class="space-y-4"></div>
+        </div>
+
+      </div>
+
+      <!-- 非表示の画像アップロード用ファイル入力要素 -->
+      <input type="file" id="hidden-file-input" accept="image/png, image/jpeg, image/webp" class="hidden">
+
+      <!-- 保存ボタン領域 -->
+      <footer class="p-4 border-t border-slate-800 bg-slate-950 sticky bottom-0">
+        <button id="btn-settings-save" class="w-full bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold py-3.5 px-6 rounded-2xl transition-all shadow-lg flex items-center justify-center space-x-2">
+          <i class="fa-floppy-disk fa-solid"></i>
+          <span>設定を保存</span>
+        </button>
+      </footer>
+    </div>
+
+    <!-- 簡易メッセージトースター -->
+    <div id="toast" class="hidden absolute bottom-24 left-1/2 transform -translate-x-1/2 z-50 bg-slate-800 border border-slate-700 text-slate-200 text-xs px-4 py-2.5 rounded-full shadow-xl flex items-center space-x-2 transition-all duration-300 opacity-0">
+      <span id="toast-message">メッセージ</span>
+    </div>
+
+    <!-- ローディングスピナー -->
+    <div id="global-loading" class="hidden absolute inset-0 bg-slate-950/80 z-40 flex flex-col items-center justify-center space-y-4">
+      <div class="relative w-16 h-16">
+        <div class="absolute inset-0 rounded-full border-4 border-emerald-500/20"></div>
+        <div class="absolute inset-0 rounded-full border-4 border-t-emerald-500 animate-spin"></div>
+      </div>
+      <p id="loading-text" class="text-sm font-semibold text-emerald-400 tracking-wider">AIが思考中...</p>
+    </div>
+
+  </div>
+
+  <script>
+    // --- アプリケーション状態 ---
+    const state = {
+      config: {
+        apiKey: "",
+        modelName: "gemini-2.5-flash-preview-09-2025",
+        emotionTags: ["HAPPY", "SAD", "ANGRY", "SURPRISED", "RELAXED"],
+        systemPrompt: "あなたはユーザーの親密なパートナーです。感情豊かに応答してください。また、回答の文末には必ず、感情に合わせて、設定された感情タグ [HAPPY], [SAD], [ANGRY], [SURPRISED], [RELAXED] のいずれか1つを必ず付加してください。",
+        longTermMemory: "ユーザーはあなたの親しい友人です。",
+        shortTermMemory: "前回の会話：今日はお互いの趣味について語り合いました。",
+        summarizeCommand: "[SYSTEM_COMMAND: SUMMARIZE]",
+        images: {
+          start: [], // Base64 strings (最大3つ)
+          emotions: {
+            HAPPY: [],
+            SAD: [],
+            ANGRY: [],
+            SURPRISED: [],
+            RELAXED: []
+          }
+        }
+      },
+      chatHistory: [], // 対話中のメッセージ履歴
+      isChatting: false
+    };
+
+    // アップロード中の一時ターゲット情報
+    let activeUploadTarget = { type: '', index: 0 };
+    
+    // 前回の画像URLを記録する変数（プログラムの先頭近くに用意してください
+    let lastSelectedImage = null;
+
+    // --- DOM要素 ---
+    const el = {
+      btnSettingsOpen: document.getElementById('btn-settings-open'),
+      btnSettingsCloseX: document.getElementById('btn-settings-close-x'),
+      settingsModal: document.getElementById('settings-modal'),
+      btnSettingsSave: document.getElementById('btn-settings-save'),
+      
+      btnStartChat: document.getElementById('btn-start-chat'),
+      btnEndChat: document.getElementById('btn-end-chat'),
+      btnSend: document.getElementById('btn-send'),
+      chatInput: document.getElementById('chat-input'),
+      chatLog: document.getElementById('chat-log'),
+      
+      avatarImg: document.getElementById('avatar-img'),
+      avatarBg: document.getElementById('avatar-bg'),
+      emotionBadge: document.getElementById('emotion-badge'),
+      emotionBadgeText: document.getElementById('emotion-badge-text'),
+      
+      toast: document.getElementById('toast'),
+      toastMessage: document.getElementById('toast-message'),
+      globalLoading: document.getElementById('global-loading'),
+      loadingText: document.getElementById('loading-text'),
+      
+      // 設定フォーム
+      inputApiKey: document.getElementById('input-api-key'),
+      inputModelName: document.getElementById('input-model-name'),
+      inputEmotionTags: document.getElementById('input-emotion-tags'),
+      inputSystemPrompt: document.getElementById('input-system-prompt'),
+      inputLongTermMemory: document.getElementById('input-long-term-memory'),
+      inputShortTermMemory: document.getElementById('input-short-term-memory'),
+      inputSummarizeCommand: document.getElementById('input-summarize-command'),
+      emotionImagesInputs: document.getElementById('emotion-images-inputs'),
+      hiddenFileInput: document.getElementById('hidden-file-input')
+    };
+
+    // --- 初期ロード・データ読み込み ---
+    window.addEventListener('DOMContentLoaded', () => {
+     
+     // --- Service Workerを登録 ---
+      if ('serviceWorker' in navigator) {
+ 	 window.addEventListener('load', () => {
+ 	   navigator.serviceWorker.register('./sw.js')
+ 	   .then(reg => console.log('Service Worker registered!'))
+      	   .catch(err => console.error('Service Worker registration failed', err));
+	  });
+	}
+    
+      loadSettingsFromStorage();
+      setupEmotionInputsUI();
+      applySettingsToInputs();
+      showStartImage();
+      
+      // イベントリスナーの登録
+      el.btnSettingsOpen.addEventListener('click', () => openSettings());
+      el.btnSettingsCloseX.addEventListener('click', () => closeSettings());
+      el.btnSettingsSave.addEventListener('click', () => saveSettingsFromInputs());
+      el.btnStartChat.addEventListener('click', () => startChatConversation());
+      el.btnEndChat.addEventListener('click', () => endChatConversation());
+      el.btnSend.addEventListener('click', () => handleUserSendMessage());
+      el.chatInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          handleUserSendMessage();
+        }
+      });
+
+      // 隠しファイル入力のハンドリング
+      el.hiddenFileInput.addEventListener('change', handleFileSelection);
+    });
+
+    // --- 設定の読み込みと適用 ---
+    function loadSettingsFromStorage() {
+      const saved = localStorage.getItem('ai_avatar_chat_settings_v3');
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          state.config = { ...state.config, ...parsed };
+        } catch (e) {
+          console.error("設定のパースに失敗しました。デフォルト設定を使用します。", e);
+        }
+      } else {
+        // 旧バージョン（v2など）からの移行対応
+        const oldSaved = localStorage.getItem('ai_avatar_chat_settings_v2') || localStorage.getItem('ai_avatar_chat_settings');
+        if (oldSaved) {
+          try {
+            const parsed = JSON.parse(oldSaved);
+            state.config = { ...state.config, ...parsed };
+          } catch(e) {}
+        }
+      }
+    }
+
+    // 保存処理
+    function saveSettingsToStorage() {
+      try {
+        localStorage.setItem('ai_avatar_chat_settings_v3', JSON.stringify(state.config));
+      } catch (e) {
+        console.error(e);
+        showToast("ストレージ容量制限に達した可能性があります。画像の解像度を下げるか、不要な画像を削除してください。");
+      }
+    }
+
+    // 感情画像設定用のサムネイルグリッドUIを動的構築
+    function setupEmotionInputsUI() {
+      el.emotionImagesInputs.innerHTML = '';
+      state.config.emotionTags.forEach(tag => {
+        const container = document.createElement('div');
+        container.className = 'space-y-2 bg-slate-900 p-4 rounded-xl border border-slate-800';
+        
+        const label = document.createElement('label');
+        label.className = 'block text-xs font-semibold text-slate-300 flex justify-between';
+        label.innerHTML = `<span>感情「${tag}」の画像 (最大3枚)</span>`;
+        
+        const grid = document.createElement('div');
+        grid.className = 'grid grid-cols-3 gap-3';
+        
+        // 3スロット作成
+        for (let i = 0; i < 3; i++) {
+          const slot = document.createElement('div');
+          slot.className = 'aspect-square bg-slate-950 border-2 border-dashed border-slate-800 rounded-xl flex flex-col items-center justify-center cursor-pointer hover:border-emerald-500 hover:bg-slate-900/50 transition-all overflow-hidden relative group';
+          slot.setAttribute('onclick', `triggerImageUpload('${tag}', ${i})`);
+          
+          const img = document.createElement('img');
+          img.id = `preview-${tag}-${i}`;
+          img.className = 'absolute inset-0 w-full h-full object-cover hidden';
+          
+          const info = document.createElement('div');
+          info.id = `icon-${tag}-${i}`;
+          info.className = 'text-center p-2';
+          info.innerHTML = `
+            <i class="fa-solid fa-plus text-slate-600 group-hover:text-emerald-400 text-lg"></i>
+            <p class="text-[9px] text-slate-500 mt-1">スロット${i+1}</p>
+          `;
+          
+          const deleteBtn = document.createElement('button');
+          deleteBtn.type = 'button';
+          deleteBtn.className = 'absolute top-1 right-1 bg-rose-600/90 text-white rounded-full p-1 text-[10px] hidden hover:bg-rose-700 z-20';
+          deleteBtn.innerHTML = '<i class="fa-solid fa-trash-can"></i>';
+          deleteBtn.setAttribute('onclick', `clearImage(event, '${tag}', ${i})`);
+          
+          slot.appendChild(img);
+          slot.appendChild(info);
+          slot.appendChild(deleteBtn);
+          grid.appendChild(slot);
+        }
+        
+        container.appendChild(label);
+        container.appendChild(grid);
+        el.emotionImagesInputs.appendChild(container);
+      });
+    }
+
+    function applySettingsToInputs() {
+      el.inputApiKey.value = state.config.apiKey || '';
+      el.inputModelName.value = state.config.modelName || 'gemini-2.5-flash-preview-09-2025';
+      el.inputEmotionTags.value = state.config.emotionTags.join(', ');
+      el.inputSystemPrompt.value = state.config.systemPrompt || '';
+      el.inputLongTermMemory.value = state.config.longTermMemory || '';
+      el.inputShortTermMemory.value = state.config.shortTermMemory || '';
+      el.inputSummarizeCommand.value = state.config.summarizeCommand || '[SYSTEM_COMMAND: SUMMARIZE]';
+      
+      // 開始画像のサムネイル反映
+      for (let i = 0; i < 3; i++) {
+        const dataUrl = state.config.images.start[i];
+        updateThumbnailUI('start', i, dataUrl);
+      }
+      
+      // 各感情画像のサムネイル反映
+      state.config.emotionTags.forEach(tag => {
+        const imgs = state.config.images.emotions[tag] || [];
+        for (let i = 0; i < 3; i++) {
+          const dataUrl = imgs[i];
+          updateThumbnailUI(tag, i, dataUrl);
+        }
+      });
+    }
+
+    // サムネイル表示の更新
+    function updateThumbnailUI(type, index, dataUrl) {
+      const imgEl = document.getElementById(`preview-${type}-${index}`);
+      const iconEl = document.getElementById(`icon-${type}-${index}`);
+      
+      let slotEl;
+      if (imgEl) {
+        slotEl = imgEl.parentElement;
+      }
+      
+      if (!imgEl || !slotEl) return;
+      
+      const deleteBtn = slotEl.querySelector('button');
+
+      if (dataUrl) {
+        imgEl.src = dataUrl;
+        imgEl.classList.remove('hidden');
+        iconEl.classList.add('hidden');
+        if (deleteBtn) deleteBtn.classList.remove('hidden');
+        slotEl.classList.remove('border-dashed', 'border-slate-800');
+        slotEl.classList.add('border-solid', 'border-slate-700');
+      } else {
+        imgEl.src = '';
+        imgEl.classList.add('hidden');
+        iconEl.classList.remove('hidden');
+        if (deleteBtn) deleteBtn.classList.add('hidden');
+        slotEl.classList.remove('border-solid', 'border-slate-700');
+        slotEl.classList.add('border-dashed', 'border-slate-800');
+      }
+    }
+
+    // 画像選択ダイアログの起動
+    function triggerImageUpload(type, index) {
+      activeUploadTarget = { type, index };
+      el.hiddenFileInput.click();
+    }
+
+    // ファイル選択時のイベントハンドリング
+    function handleFileSelection(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      if (!file.type.startsWith('image/')) {
+        showToast("画像ファイル（PNG等）を選択してください。");
+        return;
+      }
+
+      setLoading(true, "画像を圧縮・処理中...");
+
+      const reader = new FileReader();
+      reader.onload = function(event) {
+        const img = new Image();
+        img.onload = function() {
+          const canvas = document.createElement('canvas');
+          const max_size = 600; 
+          let width = img.width;
+          let height = img.height;
+
+          if (width > height) {
+            if (width > max_size) {
+              height *= max_size / width;
+              width = max_size;
+            }
+          } else {
+            if (height > max_size) {
+              width *= max_size / height;
+              height = max_size;
+            }
+          }
+
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, width, height);
+
+          const compressedDataUrl = canvas.toDataURL('image/png');
+
+          const target = activeUploadTarget;
+          if (target.type === 'start') {
+            state.config.images.start[target.index] = compressedDataUrl;
+          } else {
+            if (!state.config.images.emotions[target.type]) {
+              state.config.images.emotions[target.type] = [];
+            }
+            state.config.images.emotions[target.type][target.index] = compressedDataUrl;
+          }
+
+          updateThumbnailUI(target.type, target.index, compressedDataUrl);
+          setLoading(false);
+          showToast("画像を読み込みました（保存ボタンを押すと確定します）");
+        };
+        img.src = event.target.result;
+      };
+      reader.readAsDataURL(file);
+
+      el.hiddenFileInput.value = '';
+    }
+
+    // 画像の削除
+    function clearImage(event, type, index) {
+      event.stopPropagation(); 
+      
+      if (type === 'start') {
+        state.config.images.start[index] = null;
+      } else {
+        if (state.config.images.emotions[type]) {
+          state.config.images.emotions[type][index] = null;
+        }
+      }
+      
+      updateThumbnailUI(type, index, null);
+      showToast("画像をクリアしました（保存ボタンを押すと確定します）");
+    }
+
+    function saveSettingsFromInputs() {
+      const rawTags = el.inputEmotionTags.value.split(',').map(t => t.trim().toUpperCase()).filter(t => t);
+      if (rawTags.length !== 5) {
+        showToast("感情タグは正確に5つ設定してください。");
+        return;
+      }
+
+      state.config.apiKey = el.inputApiKey.value.trim();
+      state.config.modelName = el.inputModelName.value.trim() || 'gemini-2.5-flash-preview-09-2025';
+      
+      const oldEmotions = { ...state.config.images.emotions };
+      state.config.emotionTags = rawTags;
+      state.config.images.emotions = {};
+      
+      rawTags.forEach(tag => {
+        state.config.images.emotions[tag] = oldEmotions[tag] || [null, null, null];
+      });
+
+      state.config.systemPrompt = el.inputSystemPrompt.value;
+      state.config.longTermMemory = el.inputLongTermMemory.value;
+      state.config.shortTermMemory = el.inputShortTermMemory.value;
+      state.config.summarizeCommand = el.inputSummarizeCommand.value;
+      
+      saveSettingsToStorage();
+      setupEmotionInputsUI(); 
+      applySettingsToInputs(); 
+      showToast("設定を保存しました");
+      closeSettings();
+
+      if (!state.isChatting) {
+        showStartImage();
+      }
+    }
+
+    function openSettings() {
+      el.settingsModal.classList.remove('hidden');
+    }
+
+    function closeSettings() {
+      el.settingsModal.classList.add('hidden');
+    }
+
+    // --- UI/画像変更ロジック (ダブルバッファリング対応：明滅を防止) ---
+    let currentActiveImgId = 'avatar-img'; // 現在アクティブ表示中の要素IDを追跡
+    let isCrossFading = false;
+
+    function showStartImage() {
+      const imgs = (state.config.images.start || []).filter(url => url);
+      if (imgs && imgs.length > 0) {
+        const selected = imgs[Math.floor(Math.random() * imgs.length)];
+        updateAvatarDisplay(selected, "開始");
+      } else {
+        updateAvatarDisplay('https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=500&auto=format&fit=crop&q=60', "待機中");
+      }
+    }
+
+    function changeEmotionImage(detectedTag) {
+      const emotion = detectedTag.toUpperCase();
+      const imgs = (state.config.images.emotions[emotion] || []).filter(url => url);
+      if (imgs && imgs.length > 0) {
+  	let selected;
+    
+  	 // 画像が複数ある場合のみ、前回と違う画像になるまで抽選を繰り返す（最大10回まで）
+	if (imgs.length > 1) {
+     		 let attempts = 0;
+      		do {
+        		selected = imgs[Math.floor(Math.random() * imgs.length)];
+		        attempts++;
+     		 } while (selected === lastSelectedImage && attempts < 10);
+    	} else {
+      		selected = imgs[0];
+    	}
+    	
+    	lastSelectedImage = selected; // 今回の画像を選択済みとして保存
+   	updateAvatarDisplay(selected, emotion);
+    
+	} else {
+ 		lastSelectedImage = null; // 何もない場合はリセット
+      		showStartImage();
+		el.emotionBadgeText.innerText = emotion;
+  	}
+  }
+
+
+
+    // 完全なトグル型クロスフェード (トランジション終了時のsrc再代入を排除)
+    function updateAvatarDisplay(src, label) {
+      const imgA = el.avatarImg;
+      const imgB = document.getElementById('avatar-img-next');
+      if (!imgA || !imgB) return;
+
+      // 現在表示されている(Active)要素と、隠れている(Inactive)要素を取得
+      const activeImg = (currentActiveImgId === 'avatar-img') ? imgA : imgB;
+      const inactiveImg = (currentActiveImgId === 'avatar-img') ? imgB : imgA;
+
+      el.emotionBadgeText.innerText = label;
+
+      if (isCrossFading) {
+        // クロスフェード中の割り込みは直値トグルで強制リセット
+        activeImg.style.opacity = '0';
+        inactiveImg.src = src;
+        inactiveImg.style.opacity = '1';
+        el.avatarBg.style.backgroundImage = `url('${src}')`;
+        currentActiveImgId = inactiveImg.id;
+        isCrossFading = false;
+        return;
+      }
+
+      isCrossFading = true;
+      inactiveImg.src = src;
+      
+      inactiveImg.onload = () => {
+        // 画像の読み込みが成功した「後」で、背景を同期してフェードを開始する
+        el.avatarBg.style.backgroundImage = `url('${src}')`;
+        
+        // 隠れていた方をフェードイン、見えていた方をフェードアウト
+        inactiveImg.style.opacity = '1';
+        activeImg.style.opacity = '0';
+
+        // 2秒間のトランジションが完了したら、アクティブフラグのみを反転
+        // srcの書き換え戻しやリセットは一切不要
+        setTimeout(() => {
+          currentActiveImgId = inactiveImg.id;
+          isCrossFading = false;
+        }, 1000); // 1000ms
+      };
+
+      inactiveImg.onerror = () => {
+        isCrossFading = false;
+      };
+    }
+
+    // --- トースター表示 ---
+    function showToast(message) {
+      el.toastMessage.innerText = message;
+      el.toast.classList.remove('hidden');
+      setTimeout(() => {
+        el.toast.classList.add('opacity-100');
+        el.toast.classList.remove('translate-y-2');
+      }, 50);
+
+      setTimeout(() => {
+        el.toast.classList.remove('opacity-100');
+        el.toast.classList.add('translate-y-2');
+        setTimeout(() => {
+          el.toast.classList.add('hidden');
+        }, 300);
+      }, 2500);
+    }
+
+    // --- メッセージ分解ロジック ---
+    function parseBlocks(text, tags) {
+      const escapedTags = tags.map(t => t.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')).join('|');
+      const regex = new RegExp(`\\[(${escapedTags})\\]`, 'gi');
+      
+      const blocks = [];
+      let lastIndex = 0;
+      let match;
+      
+      while ((match = regex.exec(text)) !== null) {
+        const tag = match[1].toUpperCase();
+        const tagIndex = match.index;
+        const blockText = text.substring(lastIndex, tagIndex).trim();
+        
+        blocks.push({ text: blockText, tag: tag });
+        lastIndex = regex.lastIndex;
+      }
+      
+      if (lastIndex < text.length) {
+        const remainingText = text.substring(lastIndex).trim();
+        if (remainingText) {
+          const lastTag = blocks.length > 0 ? blocks[blocks.length - 1].tag : null;
+          blocks.push({ text: remainingText, tag: lastTag });
+        }
+      }
+      
+      return blocks.filter(b => b.text.length > 0);
+    }
+
+    // 汎用ウェイトタイマー（Promise化）
+    const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+    // --- 感情タグとタイピングの段階的処理システム ---
+    async function playAiResponse(text) {
+      const blocks = parseBlocks(text, state.config.emotionTags);
+      
+      if (blocks.length === 0) {
+        blocks.push({ text: text, tag: null });
+      }
+
+      if (el.welcomeMessage) {
+        el.welcomeMessage.classList.add('hidden');
+      }
+
+      // 1つの大きなバブル枠をログに作成
+      const wrapper = document.createElement('div');
+      wrapper.className = `flex w-full justify-start animate-fade-in`;
+      
+      const bubble = document.createElement('div');
+      bubble.className = `max-w-[85%] rounded-2xl px-4 py-3 text-sm shadow-md leading-relaxed bg-slate-800 border border-slate-700/50 text-slate-100 rounded-tl-none whitespace-pre-wrap`;
+      
+      wrapper.appendChild(bubble);
+      el.chatLog.appendChild(wrapper);
+
+      el.chatInput.setAttribute('disabled', 'true');
+      el.btnSend.setAttribute('disabled', 'true');
+
+      // 各ブロックをステップ1?4に沿ってループ処理
+      for (let i = 0; i < blocks.length; i++) {
+        const block = blocks[i];
+
+        // ① 立ち絵画像の切り替え＆CSSフェード
+        if (block.tag) {
+          changeEmotionImage(block.tag);
+        } else {
+          showStartImage();
+        }
+
+        await wait(400); 
+
+        // ② タグの直前文章を1文字ずつタイピング表示
+        for (let char of block.text) {
+          bubble.innerHTML += escapeHtml(char);
+          el.chatLog.scrollTo({
+            top: el.chatLog.scrollHeight,
+            behavior: 'auto'
+          });
+
+          // 改行文字（\n）の場合は200ms、それ以外の通常の文字の場合は80ms待機する
+          const speed = (char === '\n') ? 200 : 80;
+          await wait(speed);
+        }
+
+        // 感情タグを視覚バッジとしてインラインに挟み込む (演出)
+        if (block.tag) {
+          bubble.innerHTML += ` <span class="bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-[9px] px-1.5 py-0.5 rounded-md font-bold mx-1 select-none inline-block align-middle">${block.tag}</span> `;
+          
+          // タグの後に改行を2つ加える
+          bubble.appendChild(document.createElement('br'));
+          bubble.appendChild(document.createElement('br'));
+        }
+
+        // ③ 各文章の表示完了後、画面の更新を止め、きっちり「2秒間待機」
+        await wait(2000); 
+      }
+
+      if (state.isChatting) {
+        el.chatInput.removeAttribute('disabled');
+        el.btnSend.removeAttribute('disabled');
+        el.chatInput.focus();
+      }
+    }
+
+    // --- チャット一般メッセージ追加 (ユーザー用/システム用) ---
+    function appendChatMessage(sender, text) {
+      if (el.welcomeMessage) {
+        el.welcomeMessage.classList.add('hidden');
+      }
+
+      const wrapper = document.createElement('div');
+      wrapper.className = `flex w-full ${sender === 'user' ? 'justify-end' : 'justify-start'} animate-fade-in`;
+      
+      const bubble = document.createElement('div');
+      bubble.className = `max-w-[85%] rounded-2xl px-4 py-3 text-sm shadow-md leading-relaxed whitespace-pre-wrap ${
+        sender === 'user' 
+          ? 'bg-gradient-to-br from-emerald-500 to-teal-600 text-slate-950 font-medium rounded-tr-none' 
+          : 'bg-amber-950/40 border border-amber-800/30 text-amber-200 rounded-tl-none text-xs font-mono'
+      }`;
+      
+      bubble.innerHTML = escapeHtml(text);
+      wrapper.appendChild(bubble);
+      el.chatLog.appendChild(wrapper);
+      
+      el.chatLog.scrollTo({
+        top: el.chatLog.scrollHeight,
+        behavior: 'smooth'
+      });
+    }
+
+    // HTMLエスケープ
+    function escapeHtml(string) {
+      return String(string).replace(/[&<>"']/g, function (s) {
+        return {
+          '&': '&amp;',
+          '<': '&lt;',
+          '>': '&gt;',
+          '"': '&quot;',
+          "'": '&#39;'
+        }[s];
+      });
+    }
+
+    // --- AIとの対話（Gemini API） ---
+    async function callGeminiAPI(payloadContents, systemInstructionText) {
+      const apiKey = state.config.apiKey;
+      if (!apiKey) {
+        throw new Error("APIキーが設定されていません。設定画面で登録してください。");
+      }
+
+      const model = state.config.modelName || "gemini-2.5-flash-preview-09-2025";
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+      
+      const body = {
+        contents: payloadContents
+      };
+
+      if (systemInstructionText) {
+        body.systemInstruction = {
+          parts: [{ text: systemInstructionText }]
+        };
+      }
+
+      let delay = 1000;
+      for (let attempt = 0; attempt < 5; attempt++) {
+        try {
+          const response = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+          });
+
+          if (!response.ok) {
+            const errData = await response.json().catch(() => ({}));
+            const errMsg = errData.error?.message || `HTTP ${response.status}`;
+            throw new Error(errMsg);
+          }
+
+          const data = await response.json();
+          const responseText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!responseText) {
+            throw new Error("AIから有効なテキスト返答を受け取れませんでした。");
+          }
+          return responseText;
+        } catch (error) {
+          if (attempt === 4) {
+            throw error;
+          }
+          await new Promise(resolve => setTimeout(resolve, delay));
+          delay *= 2;
+        }
+      }
+    }
+
+    // --- 対話ライフサイクル ---
+
+    // 「会話開始」ボタン押下
+    async function startChatConversation() {
+      if (!state.config.apiKey) {
+        showToast("先に設定からAPIキーを入力してください。");
+        openSettings();
+        return;
+      }
+
+      setLoading(true, "コネクションを確立中...");
+      
+      try {
+        el.btnStartChat.classList.add('hidden');
+        el.btnEndChat.classList.remove('hidden');
+        el.btnSettingsOpen.classList.add('pointer-events-none', 'opacity-30');
+        
+        el.chatLog.innerHTML = ''; 
+        state.chatHistory = [];
+        state.isChatting = true;
+
+        const systemInstruction = `
+${state.config.systemPrompt}
+
+### 記憶コンテキスト
+[長期記憶]
+${state.config.longTermMemory}
+
+[短期記憶 (過去の会話要約)]
+${state.config.shortTermMemory}
+`;
+
+        const initialPrompt = "対話を開始します。私（ユーザー）に最初の挨拶をしてください。";
+        
+        state.chatHistory.push({
+          role: "user",
+          parts: [{ text: initialPrompt }]
+        });
+
+        const reply = await callGeminiAPI(state.chatHistory, systemInstruction);
+        state.chatHistory = []; 
+        await handleAiReply(reply);
+
+      } catch (err) {
+        showToast(`開始エラー: ${err.message}`);
+        resetToIdleState();
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    // ユーザーのメッセージ送信
+    async function handleUserSendMessage() {
+      const text = el.chatInput.value.trim();
+      if (!text || !state.isChatting) return;
+
+      el.chatInput.value = '';
+      appendChatMessage('user', text);
+
+      state.chatHistory.push({
+        role: "user",
+        parts: [{ text: text }]
+      });
+
+      setLoading(true, "AIがメッセージを解析中...");
+
+      try {
+        const systemInstruction = `
+${state.config.systemPrompt}
+
+### 記憶コンテキスト
+[長期記憶]
+${state.config.longTermMemory}
+
+[短期記憶 (過去の会話要約)]
+${state.config.shortTermMemory}
+`;
+        const reply = await callGeminiAPI(state.chatHistory, systemInstruction);
+        await handleAiReply(reply);
+
+      } catch (err) {
+        appendChatMessage('system', `エラーが発生しました: ${err.message}`);
+        showToast("送信エラーが発生しました。");
+        setLoading(false);
+        el.chatInput.removeAttribute('disabled');
+        el.btnSend.removeAttribute('disabled');
+      }
+    }
+
+    // AIの返答を非同期で段階的に処理
+    async function handleAiReply(replyText) {
+      setLoading(false); 
+      
+      state.chatHistory.push({
+        role: "model",
+        parts: [{ text: replyText }]
+      });
+
+      await playAiResponse(replyText);
+    }
+
+    // 「会話終了」ボタン押下
+   async function endChatConversation() {
+  if (!state.isChatting) return;
+
+  setLoading(true, "会話履歴を3行で要約中...");
+
+  try {
+    const sumCommand = state.config.summarizeCommand || "[SYSTEM_COMMAND: SUMMARIZE]";
+    state.chatHistory.push({
+      role: "user",
+      parts: [{ text: sumCommand }]
+    });
+
+    // ここで指示をより厳密に指定します
+    const systemInstruction = `
+あなたは会話要約システムです。以下のルールを厳守して要約を出力してください。
+1. 会話の主要な出来事や内容を、箇条書きで3項目のみ抽出すること。
+2. 項目は必ず1行に1つずつ記載し、合計3行（3項目）で出力すること。
+3. 文体は簡潔にし、余計な挨拶や前置きは一切不要。
+4. ユーザーの好みの変化、重要な情報を優先すること。
+`;
+    
+    const summaryResult = await callGeminiAPI(state.chatHistory, systemInstruction);
+    
+    // ...以降、結果の保存処理
+    const dateStr = new Date().toLocaleDateString('ja-JP');
+    const updatedShortMemory = `${state.config.shortTermMemory}\n\n[要約: ${dateStr}]\n${summaryResult}`;
+    
+    state.config.shortTermMemory = updatedShortMemory;
+    saveSettingsToStorage();
+    applySettingsToInputs(); 
+
+    showToast("3行の要約を保存しました！");
+    appendChatMessage('system', `【要約】\n${summaryResult}`);
+
+  } catch (err) {
+    showToast(`要約の作成に失敗しました: ${err.message}`);
+  } finally {
+    setLoading(false);
+    resetToIdleState();
+  }
+}
+
+    // 会話状態のリセット
+    function resetToIdleState() {
+      state.isChatting = false;
+      state.chatHistory = [];
+      
+      el.btnStartChat.classList.remove('hidden');
+      el.btnEndChat.classList.add('hidden');
+      el.btnSettingsOpen.classList.remove('pointer-events-none', 'opacity-30');
+      
+      el.chatInput.setAttribute('disabled', 'true');
+      el.btnSend.setAttribute('disabled', 'true');
+      el.chatInput.value = '';
+      
+      showStartImage();
+    }
+
+    // ローディングアニメーション
+    function setLoading(isLoading, text = "ロード中...") {
+      if (isLoading) {
+        el.loadingText.innerText = text;
+        el.globalLoading.classList.remove('hidden');
+      } else {
+        el.globalLoading.classList.add('hidden');
+      }
+    }
+  </script>
+</body>
+</html>
